@@ -11,10 +11,22 @@ videos larger than 1.5 gb
 files older than 90 days
 ```
 
-Hound also finds **duplicate files**, lists your **latest downloads**, and **cleans up** old screenshots and
-installers. Nothing is ever deleted permanently: everything goes to the Trash so you can put it back.
+Hound also finds **duplicate files**, shows **where your storage went**, lists your **latest downloads**, and
+**cleans up** old screenshots and installers. Nothing is ever deleted permanently: everything goes to the
+Trash so you can put it back.
 
 It lives in the menu bar and opens from anywhere with **Cmd+Shift+Space**.
+
+## Features
+
+* **Plain-English search** on Spotlight, with one-click filter chips (PDF, Images, Screenshots, Today, Over 10 MB…),
+  tags showing exactly how your query was understood, and sorting by newest, oldest, largest, smallest or name.
+* **Inspector** with an image thumbnail, size, date and kind, plus Open, Show in Finder, Copy path and Trash.
+* **Duplicates**, **Clean up** and **Storage** (space per category with a stacked bar, and the largest files).
+* **Saved searches** (right-click to remove) and **recent searches**.
+* **Light, dark or system theme** and six accent colours, in an Apple-style design with vector icons.
+* **Keyboard first**: Cmd+1 to Cmd+5 switch screens, Cmd+, opens Settings, Cmd+F focuses search, Up and Down
+  move, Enter opens, Cmd+Enter shows in Finder, Esc clears.
 
 > Hound is an original implementation inspired by the feature set of a Mac file-finder app. It shares no code,
 > artwork or branding with it.
@@ -27,7 +39,8 @@ Needs a Mac and a [Rust toolchain](https://rustup.rs).
 cargo run --release                          # the app
 cargo run --release -- pdfs from last week   # open with a search already typed
 cargo run --release --bin hound-cli -- search screenshots over 5 mb
-cargo test                                   # 27 unit tests, run on any OS
+cargo test                                   # 36 unit tests, run on any OS
+cargo run --release -- --tab storage         # open straight to a screen (search, downloads, duplicates, cleanup, storage, settings)
 ```
 
 Build a universal (Apple Silicon + Intel) `Hound.app` and `Hound.dmg`:
@@ -67,11 +80,12 @@ with other people, sign with a Developer ID and notarize it.
   in Desktop, Pictures and Downloads.
 * The window can be closed and Hound keeps running in the menu bar. Choose **Quit Hound** from the menu-bar
   icon to exit.
-* Saved searches are stored in `~/Library/Application Support/Hound/saved.json`.
+* Saved searches, settings and recent searches are stored in `~/Library/Application Support/Hound/`.
 
 Layout: `src/query.rs` (parser), `src/search.rs` (Spotlight and fallback), `src/dupes.rs`, `src/cleanup.rs`,
-`src/downloads.rs`, `src/saved.rs` (all UI-free and unit-tested), `src/main.rs` (egui app), `src/macos.rs`
-(menu-bar icon and global shortcut), `src/bin/hound-cli.rs`.
+`src/downloads.rs`, `src/storage.rs`, `src/saved.rs`, `src/settings.rs`, `src/chips.rs` (all UI-free and
+unit-tested), `src/app.rs` (state and background work), `src/views.rs` (screens), `src/theme.rs` and
+`src/widgets.rs` (design system), `src/macos.rs` (menu-bar icon and global shortcut), `src/bin/hound-cli.rs`.
 
 ## Permissions
 
@@ -80,14 +94,17 @@ there. If results seem to be missing, grant Hound **Full Disk Access** in System
 
 ## Status and known gaps
 
-Verified on Linux: all unit tests pass, the CLI works end to end in a throwaway home folder (search,
-duplicates, clean-up, real Trash), and the GUI launches and renders every tab under a virtual display.
+Verified on Linux: all 36 unit tests pass, the CLI works end to end in a throwaway home folder (search,
+duplicates, clean-up, real Trash), and the GUI launches and renders every screen in light and dark under a virtual display (including image
+preview and the fallback for images that cannot be decoded).
 The whole crate also type-checks and lints cleanly for `aarch64-apple-darwin` and `x86_64-apple-darwin`.
 
 **Not yet run on a real Mac**, so these need a first-run check there: the Spotlight (`mdfind`) path,
 the menu-bar icon, the Cmd+Shift+Space shortcut and waking the hidden window from it, moving files to the
 Trash through `NSFileManager`, and `scripts/bundle.sh`. If the shortcut is taken by another app, the status
 bar says so.
+
+The app uses egui's bundled font, not San Francisco, so type is close to but not exactly the system look.
 
 Not implemented: look-alike photo detection and "copy text from image" (both want Apple's Vision framework),
 Shortcuts/Siri actions, drag-out of files to other apps, auto-update, and the `Contents` option matches words

@@ -2,7 +2,7 @@
 
 use chrono::Local;
 use hound::search::{AutoSearcher, WalkSearcher};
-use hound::{Searcher, cleanup, downloads, dupes, fmt, query};
+use hound::{Searcher, cleanup, downloads, dupes, fmt, query, storage};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime};
@@ -16,6 +16,7 @@ USAGE
   hound-cli latest [N]                                          newest downloads
   hound-cli dupes [--min-size 1mb] [folder…]                    find identical files
   hound-cli cleanup [--days 30] [--trash]                       old screenshots and installers
+  hound-cli storage [N]                                         space per category and the N biggest files
 
 `cleanup` only lists unless you pass --trash, and --trash moves files to the Trash (never deletes).";
 
@@ -195,6 +196,35 @@ fn run(args: &[String]) -> Result<(), String> {
                 println!("Moved to the Trash.");
             } else if !found.is_empty() {
                 println!("Nothing was changed. Re-run with --trash to move these to the Trash.");
+            }
+            Ok(())
+        }
+        "storage" => {
+            let n: usize = rest.first().map_or(Ok(10), |v| {
+                v.parse().map_err(|_| "N must be a number".to_string())
+            })?;
+            let home = dirs::home_dir().ok_or("no home folder")?;
+            let rep = storage::scan(&home, n, &mut |_| {});
+            println!("{} in {} files\n", fmt::size(rep.total_bytes), rep.files);
+            for t in &rep.totals {
+                let pct = if rep.total_bytes > 0 {
+                    t.bytes as f64 * 100.0 / rep.total_bytes as f64
+                } else {
+                    0.0
+                };
+                println!(
+                    "{:<11} {:>9}  {:>5.1}%  {} files",
+                    t.category.label(),
+                    fmt::size(t.bytes),
+                    pct,
+                    t.files
+                );
+            }
+            if !rep.largest.is_empty() {
+                println!("\nLargest files:");
+            }
+            for h in &rep.largest {
+                println!("{:>9}  {}", fmt::size(h.size), h.path.display());
             }
             Ok(())
         }

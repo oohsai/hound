@@ -181,6 +181,11 @@ impl Query {
 
     /// A short human description of what was understood, e.g. `pdf · since Dec 1 · over 5 MB`.
     pub fn describe(&self) -> String {
+        self.pills().join(" · ")
+    }
+
+    /// One short label per understood filter, for showing as tags next to the search box.
+    pub fn pills(&self) -> Vec<String> {
         let mut parts: Vec<String> = Vec::new();
         parts.extend(self.terms.iter().map(|t| format!("“{t}”")));
         parts.extend(self.kinds.iter().map(|k| k.label().to_string()));
@@ -198,7 +203,7 @@ impl Query {
             parts.push(format!("under {}", crate::fmt::size(m)));
         }
         parts.extend(self.folders.iter().map(|f| format!("in {}", f.label())));
-        parts.join(" · ")
+        parts
     }
 }
 

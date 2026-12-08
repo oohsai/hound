@@ -15,6 +15,56 @@ pub struct FileHit {
     pub modified: SystemTime,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SortKey {
+    #[default]
+    Newest,
+    Oldest,
+    Largest,
+    Smallest,
+    Name,
+}
+
+impl SortKey {
+    pub const ALL: [SortKey; 5] = [
+        SortKey::Newest,
+        SortKey::Oldest,
+        SortKey::Largest,
+        SortKey::Smallest,
+        SortKey::Name,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            SortKey::Newest => "Newest",
+            SortKey::Oldest => "Oldest",
+            SortKey::Largest => "Largest",
+            SortKey::Smallest => "Smallest",
+            SortKey::Name => "Name",
+        }
+    }
+}
+
+/// Sort in place. Ties fall back to the path so the order is stable between runs.
+pub fn sort_hits(hits: &mut [FileHit], key: SortKey) {
+    let name = |h: &FileHit| {
+        h.path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_lowercase())
+            .unwrap_or_default()
+    };
+    hits.sort_by(|a, b| {
+        let o = match key {
+            SortKey::Newest => b.modified.cmp(&a.modified),
+            SortKey::Oldest => a.modified.cmp(&b.modified),
+            SortKey::Largest => b.size.cmp(&a.size),
+            SortKey::Smallest => a.size.cmp(&b.size),
+            SortKey::Name => name(a).cmp(&name(b)),
+        };
+        o.then_with(|| a.path.cmp(&b.path))
+    });
+}
+
 pub trait Searcher {
     /// Newest matches first, at most `limit` of them.
     fn search(&self, q: &Query, limit: usize) -> io::Result<Vec<FileHit>>;
@@ -292,6 +342,41 @@ mod tests {
             .unwrap();
         assert_eq!(big.len(), 1);
         assert!(big[0].path.ends_with("invoice_a.pdf"));
+    }
+
+    #[test]
+    fn sorting() {
+        use std::time::Duration;
+        let t = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+        let mk = |n: &str, size: u64, age: u64| FileHit {
+            path: PathBuf::from(n),
+            size,
+            modified: t - Duration::from_secs(age),
+        };
+        let mut v = vec![
+            mk("/b.txt", 20, 10),
+            mk("/A.txt", 5, 30),
+            mk("/c.txt", 90, 20),
+        ];
+        let names = |v: &[FileHit]| {
+            v.iter()
+                .map(|h| h.path.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+        };
+        sort_hits(&mut v, SortKey::Newest);
+        assert_eq!(names(&v), ["/b.txt", "/c.txt", "/A.txt"]);
+        sort_hits(&mut v, SortKey::Oldest);
+        assert_eq!(names(&v), ["/A.txt", "/c.txt", "/b.txt"]);
+        sort_hits(&mut v, SortKey::Largest);
+        assert_eq!(names(&v), ["/c.txt", "/b.txt", "/A.txt"]);
+        sort_hits(&mut v, SortKey::Smallest);
+        assert_eq!(names(&v), ["/A.txt", "/b.txt", "/c.txt"]);
+        sort_hits(&mut v, SortKey::Name);
+        assert_eq!(
+            names(&v),
+            ["/A.txt", "/b.txt", "/c.txt"],
+            "case-insensitive"
+        );
     }
 
     #[test]
